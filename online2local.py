@@ -43,7 +43,7 @@ def secure_linux_environment():
     except Exception as e:
         print(f"?SECURITY MODULES FAILED TO LOAD {e}       ERROR")
 
-CONFIG_FILE = "o2l.json"
+CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "o2l.json")
 uipat = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui.html")
 ALLOWED_ORIGINS = ["http://127.0.0.1:8000", "http://localhost:8000"]
 
@@ -60,9 +60,9 @@ app = FastAPI(title="Online to Local", docs_url=None, redoc_url=None, openapi_ur
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 app.add_middleware(
@@ -105,7 +105,7 @@ async def provider_get(url: str):
         res = await app.state.http.get(url, headers=headers, timeout=15.0)
         return JSONResponse(status_code=res.status_code, content=res.json())
     except Exception as e:
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        return JSONResponse(status_code=502, content={"error": f"PROVIDER REQUEST FAILED: {type(e).__name__}"})
 
 @app.get("/")
 async def serve_ui(request: Request):
@@ -145,7 +145,15 @@ async def serve_ui(request: Request):
         template,
     )
 
-    return HTMLResponse(content=html_content)
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            "X-Frame-Options": "DENY",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 @app.get("/api/models")
 async def get_models(request: Request):
@@ -207,12 +215,15 @@ async def proxy_completions(request: Request):
         return JSONResponse(status_code=403, content={"error": "?BLOCKED ORIGIN      ERROR"})
     if not RAM_VAULT["api_key"]:
         return JSONResponse(status_code=500, content={"error": "?API KEY WASN'T FOUND       ERROR"})
-
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type != "application/json":
+        return JSONResponse(status_code=415, content={"error": "?UNSUPPORTED MEDIA TYPE      ERROR"})
     try:
         payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError
     except Exception:
         return JSONResponse(status_code=400, content={"error": "?INVALID JSON PAYLOAD       ERROR"})
-
     if "model" in config and config["model"]:
         payload["model"] = config["model"]
         
