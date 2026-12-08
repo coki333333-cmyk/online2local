@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>GATEWAY</title>
+    <style>
+      :root {
+        --fg: #33ff33;
+        --bg: #000;
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.5 "Courier New", Courier, monospace;
+      }
+      input, button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        outline: 0;
+        padding: 2px 4px;
+      }
+
+      input, select {
+        border-bottom: 1px solid var(--fg);
+      }
+
+      #reasoning label {
+        margin-right: 1ch;
+        cursor: pointer;
+      }
+
+      #reasoning input {
+        position: absolute;
+        opacity: 0;
+      }
+
+      #reasoning span {
+        padding: 2px 4px;
+      }
+
+      #reasoning input:checked + span {
+        background: var(--fg);
+        color: var(--bg);
+      }
+
+      #reasoning label:hover span,
+      #reasoning input:focus-visible + span {
+        text-decoration: underline;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button::before {
+        content: "[";
+      }
+
+      button::after {
+        content: "]";
+      }
+
+      button:hover, button:focus-visible {
+        background: var(--fg);
+        color: var(--bg);
+      }
+
+      ::selection {
+        background: var(--fg);
+        color: var(--bg);
+      }
+
+    </style>
+  </head>
+  <body>
+    <h2>YOUR ONLINE API IS NOW BEING LOCALLY HOSTED</h2>
+    <form id="settingsForm">
+      <b>PROVIDER NAME</b><br>
+      <input type="text" id="provider" value="__PROVIDER__" list="providerOptions" size="40">
+      <datalist id="providerOptions"></datalist>
+      <button type="button" onclick="fetchProviders()">PRINT PROVIDERS</button><br><br>
+
+      <b>PROVIDER URL</b><br>
+      <input type="text" id="url" value="__URL__" size="40" readonly><br><br>
+
+      <b>Model:</b><br>
+      <input type="text" id="modelSelect" value="__MODEL__" list="modelOptions" size="40">
+      <datalist id="modelOptions"></datalist>
+      <button type="button" onclick="fetchModels()">PRINT MODELS</button><br><br>
+      <b>REASONING EFFORT</b><br>
+      <span id="reasoning">__REASONING_OPTS__</span><br><br>
+      <button type="button" onclick="saveSettings()">SAVE</button>
+    </form>
+    <div id="status"></div>
+
+    <script>
+      const TOKEN = "__TOKEN__";
+      async function fetchModels() {
+        document.getElementById('status').innerText = 'GETTING MODELS';
+        const res = await fetch('/api/models', {
+          headers: {
+            'Authorization': 'Bearer ' + TOKEN
+          }
+        });
+        if (!res.ok) {
+          document.getElementById('status').innerText = '?COULD NOT LOAD MODELS       ERROR';
+          return;
+        }
+        const data = await res.json();
+        const dl = document.getElementById('modelOptions');
+        dl.innerHTML = '';
+        if (data.data) {
+          data.data.forEach(m => {
+            const opt = document.createElement('option');
+            opt.value = m.id;
+            dl.appendChild(opt);
+          });
+          document.getElementById('status').innerText = 'MODELS CAUGHT';
+        } else {
+          document.getElementById('status').innerText = '?FAILED TO PARSE MODELS      ERROR';
+        }
+      }
+      async function fetchProviders() {
+        const mod = document.getElementById('modelSelect').value.trim();
+        if (!mod) {
+          document.getElementById('status').innerText = '?SELECT A MODEL      ERROR';
+          return;
+        }
+        document.getElementById('status').innerText = 'GETTING PROVIDERS';
+        const res = await fetch('/api/providers?model=' + encodeURIComponent(mod), {
+          headers: {
+            'Authorization': 'Bearer ' + TOKEN
+          }
+        });
+        const dl = document.getElementById('providerOptions');
+        dl.innerHTML = '<option value="Auto"></option>';
+        if (!res.ok) {
+          return;
+        }
+        const data = await res.json();
+        if (data.data && data.data.endpoints) {
+          data.data.endpoints.forEach(ep => {
+            if (ep.provider_name) {
+              const opt = document.createElement('option');
+              opt.value = ep.provider_name;
+              dl.appendChild(opt);
+            }
+          });
+          document.getElementById('status').innerText = 'PROVIDERS CAUGHT';
+        } else {
+          document.getElementById('status').innerText = '?NO PROVIDERS FOUND      ERROR';
+        }
+      }
+      async function saveSettings() {
+        document.getElementById('status').innerText = 'SAVING';
+        const prov = document.getElementById('provider').value;
+        const mod = document.getElementById('modelSelect').value;
+        const picked = document.querySelector('#reasoning input:checked');
+        const reas = picked ? picked.value : '';
+        const res = await fetch('/api/save', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + TOKEN
+          },
+          body: JSON.stringify({
+            provider: prov,
+            model: mod,
+            reasoning: reas
+          })
+        });
+        if (res.ok) document.getElementById('status').innerText = 'SETTS SAVED';
+        else document.getElementById('status').innerText = '?COULD NOT SAVE     ERROR';
+      }
+    </script>
+  </body>
+</html>
